@@ -149,6 +149,7 @@ header{position:absolute;top:15rem;left:22rem;right:22rem;display:flex;align-ite
 // Contact sounds use short filtered noise, resonant cavities and soft impacts.
 // Filling, stirring, pulling and folding share a continuously changing wetness.
 let ac,master,airBuffer,muted=false;
+const layers=[];
 function unlock(){
 if(muted)return;
 try{
@@ -161,6 +162,33 @@ master.connect(limiter).connect(ac.destination);
 airBuffer=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);
 let q=airBuffer.getChannelData(0);
 for(let j=0;j<q.length;j++)q[j]=2*Math.random()-1;
+// Prepare short looping liquid textures with overlapping damped micro-cavities.
+const r=Math.random;
+for(let k=0;k<2;k++){
+const sr=24000,b=ac.createBuffer(1,2*sr,sr),pcm=b.getChannelData(0);
+let lo=0,mid=0,amp=0;
+for(let i=0;i<pcm.length;i++){
+const white=2*r()-1;
+lo+=(white-lo)*.066;
+mid+=(white-mid)*.41;
+amp+=.009*((r()-.5)-amp);
+pcm[i]=(.11+Math.abs(amp)*4.5)*(k?.91*lo:.36*(mid-lo));
+}
+for(let j=0;j<(k?111:530);j++){
+let at=Math.floor(r()*(pcm.length-3500));
+const freq=k?140+r()*421:390+2400*Math.pow(r(),1.56);
+let vol=(.08+.27*r()**3)*(k?1:.64);
+let phase=r(),ending=(r()*.56+1.08);
+const span=(.007+.051*r())*(k?1.33:.91)*sr;
+for(let u=0;u<span;u++){
+let x=u/span;
+phase+=6.283*freq*(1+(ending-1)*x)/sr;
+const env=Math.min(1,x*27)*((1-x)**3);
+pcm[at+u]+=vol*env*(.86*Math.sin(phase)+.17*Math.sin(phase*2.18)+.076*(r()-.5));
+}
+}
+layers.push(b);
+}
 }
 if(ac.state!='running')ac.resume().catch(()=>{})
 }catch{}
@@ -191,13 +219,28 @@ hit(u,.083*n,f,f*1.91,a,0,.002);
 hit(u,.036*n,f*4.6,f*2,a*.88,1.9,.002);
 hit(u+.004,.063*n,f*1.32,f*.7,a*.27);
 }
+function liquid(u,dur,amt,v){
+for(let k=0;k<2;k++){
+let amp=amt*(k?.057+.89*v:1-.778*v);
+let res=ac.createBufferSource(),lev=ac.createGain();
+res.buffer=layers[k];res.playbackRate.value=.84+.44*rand()-.14*v;
+res.connect(lev);lev.connect(master);
+let f=lev.gain,o=t+u;
+f.setValueAtTime(.0001,o);
+f.linearRampToValueAtTime(amp*level,o+.021+rand()*.014);
+f.linearRampToValueAtTime(amp*.66*level,o+dur*.47);
+f.exponentialRampToValueAtTime(.0001,o+dur);
+res.start(o,rand()*1.06);res.stop(o+dur+.01)
+}
+}
 function wet(u,a,thick){
-let f=1130-730*thick;
-hit(u,.211+thick*.13,f*.76,f*1.66,a*1.25,2.7,.029,f*.51);
-hit(u+.008,.141,286,112,a*.658,1.32,.009);
+let f=(1040-646*thick)*(.73+.6*rand());
+liquid(u,.265+rand()*.145,a*3.47,thick);
+hit(u,.211+thick*.13,f*.68,f*(1+rand()*.47),a*.62,1.73,.016,f*.84);
+hit(u+.008,.141,286,112,a*.431,1.32,.009);
 for(let i=0;i<5;i++){
 let w=u+rand()*.136;
-bubble(w,a*(.06+.099*rand()),(330+920*rand())*(1-.63*thick),.56+.46*rand());
+bubble(w,a*(.031+.079*rand()),(330+920*rand())*(1-.63*thick),.56+.46*rand());
 }
 }
 if(k==1)bubble(0,.135,656,.71);
@@ -205,14 +248,14 @@ if(k==2){wet(0,.26,v);bubble(.03,.14,296-119*v);bubble(.101,.123,225+v*37)}
 if(k==3){bubble(0,.182,731-v*388);hit(.014,.09,2361,932,.13,1.5)}
 if(k==4){
 wet(0,.229+.05*v,v);
-hit(.011,.136+v*.064,3240,1280,.129*(1-v)+.016,1.46,.02);
-hit(.029,.193,206+v*24,66,.041+v*.064,0,.032);
+hit(.011,.136+v*.064,3240,1280,.084*(1-v)+.016,1.46,.02);
+hit(.029,.193,172+32*rand(),83+18*rand(),.012+v*.038,0,.032);
 if(rand()<.32)hit(0,.097,960,601,.039,.0,.001);
 }
-if(k==5){wet(.007,.177,.78);hit(.014,.214,265,658-v*202,.205,4.2,.022,198)}
+if(k==5){wet(.007,.183,.77);hit(.014,.214,265,658-v*202,.11,4.2,.022,198)}
 if(k==6){hit(0,.21,169,55,.246);hit(0,.116,1703,185,.37,1.08);wet(.008,.35,.88)}
-if(k==7){bubble(0,.29,920-v*638,.72+v*.52);hit(0,.087,238,124,.111)}
-if(k==8){hit(0,.081,3861,768,.58,1.4,.002);bubble(.02,.156,396);wet(.025,.164,.94)}
+if(k==7){hit(.001,.036,4100,660,.38,1.54,.001);bubble(0,.239,883-v*589,.44+v*.54);hit(0,.087,238,124,.111)}
+if(k==8){liquid(.003,.102,.76,.79);hit(0,.081,3861,768,.58,1.4,.002);bubble(.02,.156,396);wet(.025,.164,.94)}
 if(k==9){hit(0,.431,1257-v*724,417+82*v,.176,2.18,.11);hit(.005,.338,241+v*106,122+66*v,.036,0,.13)}
 if(k==10){
 hit(0,.21,200+133*(1-v),48,.38);hit(0,.153,3161,214,.61,.8,.002);
